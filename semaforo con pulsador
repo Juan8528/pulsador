@@ -1,0 +1,222 @@
+// Definición de pines para las luces
+const int PIN_LUZ_VERDE = 13;
+const int PIN_LUZ_AMARILLA = 12;
+const int PIN_LUZ_ROJA = 11;
+const int PIN_BOTON = 2;
+
+// Variables de estado
+int modoActual = 0;
+bool botonPresionado = false;
+bool ultimoEstadoBoton = HIGH;
+unsigned long tiempoUltimoCambio = 0;
+const unsigned long TIEMPO_ANTIREBOTE = 50; // ms para antirebote
+
+// Variables para el modo intermitente
+unsigned long tiempoAnteriorIntermitente = 0;
+const long INTERVALO_INTERMITENTE = 500; // 500ms para el parpadeo
+bool estadoIntermitente = false;
+
+// Variables para el modo semáforo
+unsigned long tiempoAnteriorSemaforo = 0;
+int estadoSemaforo = 0;
+const long TIEMPO_VERDE = 5000;    // 5 segundos
+const long TIEMPO_AMARILLO = 2000; // 2 segundos
+const long TIEMPO_ROJO = 5000;     // 5 segundos
+
+// Variables para la secuencia inicial
+unsigned long tiempoAnteriorSecuencia = 0;
+int estadoSecuencia = 0;
+const long TIEMPO_SECUENCIA = 2000; // 2 segundos por cada luz
+
+void setup() {
+  // Configurar pines de salida
+  pinMode(PIN_LUZ_VERDE, OUTPUT);
+  pinMode(PIN_LUZ_AMARILLA, OUTPUT);
+  pinMode(PIN_LUZ_ROJA, OUTPUT);
+  
+  // Configurar pin del botón con pull-up interno
+  pinMode(PIN_BOTON, INPUT_PULLUP);
+  
+  // Iniciar con la secuencia inicial
+  modoActual = 0;
+  tiempoAnteriorSecuencia = millis();
+}
+
+void loop() {
+  // Leer el estado del botón con antirebote
+  leerBoton();
+  
+  // Ejecutar el modo actual
+  switch(modoActual) {
+    case 0: // Modo 0: Secuencia inicial (verde, amarillo, rojo)
+      secuenciaInicial();
+      break;
+      
+    case 1: // Modo 1: Solo luz verde
+      digitalWrite(PIN_LUZ_VERDE, HIGH);
+      digitalWrite(PIN_LUZ_AMARILLA, LOW);
+      digitalWrite(PIN_LUZ_ROJA, LOW);
+      break;
+      
+    case 2: // Modo 2: Luces intermitentes
+      modoIntermitente();
+      break;
+      
+    case 3: // Modo 3: Luz amarilla intermitente
+      modoAmarilloIntermitente();
+      break;
+      
+    case 4: // Modo 4: Solo luz roja
+      digitalWrite(PIN_LUZ_VERDE, LOW);
+      digitalWrite(PIN_LUZ_AMARILLA, LOW);
+      digitalWrite(PIN_LUZ_ROJA, HIGH);
+      break;
+      
+    case 5: // Modo 5: Todo apagado
+      apagarTodasLasLuces();
+      break;
+      
+    case 6: // Modo 6: Semáforo
+      modoSemaforo();
+      break;
+  }
+}
+
+void secuenciaInicial() {
+  unsigned long tiempoActual = millis();
+  
+  switch(estadoSecuencia) {
+    case 0: // Verde
+      digitalWrite(PIN_LUZ_VERDE, HIGH);
+      digitalWrite(PIN_LUZ_AMARILLA, LOW);
+      digitalWrite(PIN_LUZ_ROJA, LOW);
+      
+      if (tiempoActual - tiempoAnteriorSecuencia >= TIEMPO_SECUENCIA) {
+        estadoSecuencia = 1;
+        tiempoAnteriorSecuencia = tiempoActual;
+      }
+      break;
+      
+    case 1: // Amarillo
+      digitalWrite(PIN_LUZ_VERDE, LOW);
+      digitalWrite(PIN_LUZ_AMARILLA, HIGH);
+      digitalWrite(PIN_LUZ_ROJA, LOW);
+      
+      if (tiempoActual - tiempoAnteriorSecuencia >= TIEMPO_SECUENCIA) {
+        estadoSecuencia = 2;
+        tiempoAnteriorSecuencia = tiempoActual;
+      }
+      break;
+      
+    case 2: // Rojo
+      digitalWrite(PIN_LUZ_VERDE, LOW);
+      digitalWrite(PIN_LUZ_AMARILLA, LOW);
+      digitalWrite(PIN_LUZ_ROJA, HIGH);
+      
+      if (tiempoActual - tiempoAnteriorSecuencia >= TIEMPO_SECUENCIA) {
+        // Reiniciar la secuencia
+        estadoSecuencia = 0;
+        tiempoAnteriorSecuencia = tiempoActual;
+      }
+      break;
+  }
+}
+
+void leerBoton() {
+  int lecturaBoton = digitalRead(PIN_BOTON);
+  
+  if (lecturaBoton == LOW && ultimoEstadoBoton == HIGH && millis() - tiempoUltimoCambio > TIEMPO_ANTIREBOTE) {
+    // Botón presionado
+    modoActual = (modoActual + 1) % 7; // Ciclar entre 0-6 (ahora tenemos 7 modos)
+    tiempoUltimoCambio = millis();
+    
+    // Reiniciar variables al cambiar de modo
+    estadoIntermitente = false;
+    estadoSemaforo = 0;
+    estadoSecuencia = 0;
+    tiempoAnteriorSemaforo = millis();
+    tiempoAnteriorSecuencia = millis();
+    
+    // Pequeña pausa para evitar múltiples detecciones
+    delay(200);
+  }
+  
+  ultimoEstadoBoton = lecturaBoton;
+}
+
+void modoIntermitente() {
+  if (millis() - tiempoAnteriorIntermitente >= INTERVALO_INTERMITENTE) {
+    tiempoAnteriorIntermitente = millis();
+    estadoIntermitente = !estadoIntermitente;
+    
+    if (estadoIntermitente) {
+      // Encender todas las luces
+      digitalWrite(PIN_LUZ_VERDE, HIGH);
+      digitalWrite(PIN_LUZ_AMARILLA, HIGH);
+      digitalWrite(PIN_LUZ_ROJA, HIGH);
+    } else {
+      // Apagar todas las luces
+      apagarTodasLasLuces();
+    }
+  }
+}
+
+void modoAmarilloIntermitente() {
+  if (millis() - tiempoAnteriorIntermitente >= INTERVALO_INTERMITENTE) {
+    tiempoAnteriorIntermitente = millis();
+    estadoIntermitente = !estadoIntermitente;
+    
+    if (estadoIntermitente) {
+      digitalWrite(PIN_LUZ_AMARILLA, HIGH);
+      digitalWrite(PIN_LUZ_VERDE, LOW);
+      digitalWrite(PIN_LUZ_ROJA, LOW);
+    } else {
+      apagarTodasLasLuces();
+    }
+  }
+}
+
+void modoSemaforo() {
+  unsigned long tiempoActual = millis();
+  
+  switch(estadoSemaforo) {
+    case 0: // Verde
+      digitalWrite(PIN_LUZ_VERDE, HIGH);
+      digitalWrite(PIN_LUZ_AMARILLA, LOW);
+      digitalWrite(PIN_LUZ_ROJA, LOW);
+      
+      if (tiempoActual - tiempoAnteriorSemaforo >= TIEMPO_VERDE) {
+        estadoSemaforo = 1;
+        tiempoAnteriorSemaforo = tiempoActual;
+      }
+      break;
+      
+    case 1: // Amarillo
+      digitalWrite(PIN_LUZ_VERDE, LOW);
+      digitalWrite(PIN_LUZ_AMARILLA, HIGH);
+      digitalWrite(PIN_LUZ_ROJA, LOW);
+      
+      if (tiempoActual - tiempoAnteriorSemaforo >= TIEMPO_AMARILLO) {
+        estadoSemaforo = 2;
+        tiempoAnteriorSemaforo = tiempoActual;
+      }
+      break;
+      
+    case 2: // Rojo
+      digitalWrite(PIN_LUZ_VERDE, LOW);
+      digitalWrite(PIN_LUZ_AMARILLA, LOW);
+      digitalWrite(PIN_LUZ_ROJA, HIGH);
+      
+      if (tiempoActual - tiempoAnteriorSemaforo >= TIEMPO_ROJO) {
+        estadoSemaforo = 0;
+        tiempoAnteriorSemaforo = tiempoActual;
+      }
+      break;
+  }
+}
+
+void apagarTodasLasLuces() {
+  digitalWrite(PIN_LUZ_VERDE, LOW);
+  digitalWrite(PIN_LUZ_AMARILLA, LOW);
+  digitalWrite(PIN_LUZ_ROJA, LOW);
+}
